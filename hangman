@@ -1,0 +1,138 @@
+import os
+from english_words import get_english_words_set
+
+def generate_word_list(output_file="word_list.txt", min_length=4, max_length=10):
+    """Génère une liste de mots anglais et les enregistre dans un fichier texte."""
+    web2lowerset = get_english_words_set(['web2'], lower=True)
+    with open(output_file, "w") as f:
+        for word in web2lowerset:
+            if min_length <= len(word) <= max_length and word.isalpha():
+                f.write(word + "\n")
+
+def setup_hangman_game():
+    """Configure le fichier de mots si nécessaire et retourne le chemin du fichier."""
+    word_file = "word_list.txt"
+    if not os.path.exists(word_file):
+        generate_word_list(word_file)
+    return word_file
+
+# Génération du fichier de mots (si inexistant)
+setup_hangman_game()
+
+import pygame
+import random
+import sys
+
+# Initialisation de Pygame
+pygame.init()
+
+# Constantes
+WIDTH, HEIGHT = 800, 600
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+RED = (255, 0, 0)
+GREEN = (0, 255, 0)
+BLUE = (0, 0, 255)
+FPS = 60
+
+# Configuration de la fenêtre
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("Hangman Game")
+clock = pygame.time.Clock()
+font = pygame.font.SysFont('Arial', 32)
+
+# Chargement des mots
+with open("word_list.txt", "r") as file:
+    words = [line.strip() for line in file if line.strip()]
+word = random.choice(words).upper()
+word_display = ["_" for _ in word]
+guessed_letters = set()
+attempts = 6
+
+# Création des boutons pour chaque lettre de l'alphabet
+buttons = []
+for i in range(26):
+    letter = chr(65 + i)
+    button_rect = pygame.Rect(25 + (i % 13) * 50, 400 + (i // 13) * 50, 40, 40)
+    buttons.append({"rect": button_rect, "letter": letter, "visible": True})
+
+# Fonctions pour dessiner le pendu
+def draw_hangman(attempts_left):
+    if attempts_left < 6:
+        pygame.draw.line(screen, BLACK, (150, 500), (150, 100), 5)  # Poteau vertical
+    if attempts_left < 5:
+        pygame.draw.line(screen, BLACK, (150, 100), (300, 100), 5)  # Poteau horizontal
+    if attempts_left < 4:
+        pygame.draw.line(screen, BLACK, (300, 100), (300, 150), 5)  # Corde
+    if attempts_left < 3:
+        pygame.draw.circle(screen, BLACK, (300, 175), 25, 2)  # Tête
+    if attempts_left < 2:
+        pygame.draw.line(screen, BLACK, (300, 200), (300, 300), 2)  # Corps
+    if attempts_left < 1:
+        pygame.draw.line(screen, BLACK, (300, 220), (270, 250), 2)  # Bras gauche
+    if attempts_left < 0:
+        pygame.draw.line(screen, BLACK, (300, 220), (330, 250), 2)  # Bras droit
+    if attempts_left < -1:
+        pygame.draw.line(screen, BLACK, (300, 300), (270, 350), 2)  # Jambe gauche
+    if attempts_left < -2:
+        pygame.draw.line(screen, BLACK, (300, 300), (330, 350), 2)  # Jambe droite
+
+# Boucle principale du jeu
+running = True
+game_over = False
+victory = False
+
+while running:
+    screen.fill(WHITE)
+
+    # Dessiner le pendu
+    draw_hangman(attempts)
+
+    # Afficher le mot à deviner
+    word_text = font.render(" ".join(word_display), True, BLACK)
+    screen.blit(word_text, (350, 200))
+
+    # Afficher les lettres déjà devinées
+    guessed_text = font.render(f"Lettres devinées: {', '.join(sorted(guessed_letters))}", True, BLACK)
+    screen.blit(guessed_text, (50, 350))
+
+    # Afficher les boutons des lettres
+    for button in buttons:
+        if button["visible"]:
+            pygame.draw.rect(screen, BLUE, button["rect"])
+            letter_text = font.render(button["letter"], True, WHITE)
+            text_rect = letter_text.get_rect(center=button["rect"].center)
+            screen.blit(letter_text, text_rect)
+
+    # Vérifier la victoire ou la défaite
+    if "_" not in word_display:
+        victory_text = font.render("Félicitations, vous avez gagné!", True, GREEN)
+        screen.blit(victory_text, (WIDTH // 2 - 200, 50))
+        game_over = True
+    elif attempts <= 0:
+        lose_text = font.render(f"Désolé, vous avez perdu! Le mot était: {word}", True, RED)
+        screen.blit(lose_text, (WIDTH // 2 - 250, 50))
+        game_over = True
+
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+        if event.type == pygame.MOUSEBUTTONDOWN and not game_over:
+            mouse_pos = pygame.mouse.get_pos()
+            for button in buttons:
+                if button["visible"] and button["rect"].collidepoint(mouse_pos):
+                    letter = button["letter"]
+                    button["visible"] = False
+                    guessed_letters.add(letter)
+                    if letter in word:
+                        for i, char in enumerate(word):
+                            if char == letter:
+                                word_display[i] = letter
+                    else:
+                        attempts -= 1
+
+    pygame.display.flip()
+    clock.tick(FPS)
+
+pygame.quit()
+sys.exit()
